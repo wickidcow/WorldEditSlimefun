@@ -31,6 +31,7 @@ public final class WorldEditSlimefun extends JavaPlugin implements SlimefunAddon
         manager.registerEvents(new RegistryListener(), this);
 
         getLogger().info("WorldEditSlimefun enabled with WorldEdit/FAWE selection support.");
+        getLogger().info("✦ 🪄 WorldEditSlimefun loaded ✦ | Original WorldEditSlimefun by J3fftw1 | Maintained by wickidcow");
     }
 
     @Override
