@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq '<version>1.0.6</version>' pom.xml
+          grep -Fq '<version>1.0.7</version>' pom.xml
           grep -Fq '<paper.version>1.21.11-R0.1-SNAPSHOT</paper.version>' pom.xml
           grep -Fq '<worldedit.version>7.4.6-SNAPSHOT</worldedit.version>' pom.xml
           grep -Fq '<java.version>21</java.version>' pom.xml
@@ -94,7 +94,7 @@ jobs:
               suite = ET.parse(found[0]).getroot()
               if int(suite.get('tests', '0')) < minimum or any(int(suite.get(k, '0')) for k in ('failures', 'errors', 'skipped')):
                   raise SystemExit(f'JUnit regression did not execute successfully: {name}')
-          jar = Path('target/SF_SFWorldEdit1.0.6_(1.21.11-26.3).jar')
+          jar = Path('target/SF_SFWorldEdit1.0.7_(1.21.11-26.3).jar')
           with ZipFile(jar) as z:
               # The dependency filter must not remove the canonical project manifest,
               # plugin metadata or relocated command/metrics libraries from the raw JAR.
@@ -137,12 +137,12 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s scripts -p 'test_verify_java21_jar.py' -v
           python3 -O -m unittest discover -s scripts -p 'test_verify_java21_jar.py' -v
-          python3 scripts/verify_java21_jar.py 'target/SF_SFWorldEdit1.0.6_(1.21.11-26.3).jar'
+          python3 scripts/verify_java21_jar.py 'target/SF_SFWorldEdit1.0.7_(1.21.11-26.3).jar'
       - name: Verify repeatable exact-source raw JAR SHA-256
         shell: bash
         run: |
           set -euo pipefail
-          JAR='target/SF_SFWorldEdit1.0.6_(1.21.11-26.3).jar'
+          JAR='target/SF_SFWorldEdit1.0.7_(1.21.11-26.3).jar'
           test -s "$JAR"
           FIRST="$(sha256sum "$JAR" | cut -d ' ' -f 1)"
           # The second clean build must cross the ZIP timestamp granularity boundary.
