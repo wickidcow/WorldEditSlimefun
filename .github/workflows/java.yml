@@ -182,11 +182,14 @@ jobs:
           path: ${{ steps.project.outputs.jar }}
           archive: false
           if-no-files-found: error
-      # Tag pushes and normal branch builds are BUILD-ONLY; never edit a past release.
+      # Tag pushes and ordinary branch builds are BUILD-ONLY; only the exact version marker or manual tag may publish.
       # Dispatch this workflow on an already-reviewed tag and supply that tag's
       # exact source SHA only when the coordinated release gates have passed.
       - name: Publish a distinct immutable release after explicit authorization
-        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && inputs.publish_new_release
+        if: >-
+          (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && inputs.publish_new_release) ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+           contains(github.event.head_commit.message, '[release-worldeditslimefun-1.0.7]'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

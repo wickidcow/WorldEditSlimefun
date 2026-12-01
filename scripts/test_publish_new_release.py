@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 SCRIPT = pathlib.Path(__file__).with_name("publish_new_release.sh")
 SHA = "a" * 40
@@ -28,10 +29,30 @@ class PublishNewReleaseTest(unittest.TestCase):
             "    sys.exit(0 if os.environ.get('GH_TEST_RELEASE_EXISTS') == 'true' else 1)\n"
             "if sys.argv[1:3] == ['release', 'create']:\n"
             "    sys.exit(0)\n"
+            "if sys.argv[1:3] == ['api', '--method']:sys.exit(0 if sys.argv[3]=='POST' else 2)\n"
+            "if sys.argv[1]=='api' and '/git/ref/heads/main' in sys.argv[2]:\n"
+            "    print(os.environ.get('GH_CURRENT_SHA',os.environ['GITHUB_SHA']));sys.exit(0)\n"
+            "if sys.argv[1]=='api':\n"
+            "    if os.environ.get('GH_TAG_EXISTS')=='true':sys.exit(0)\n"
+            "    print('HTTP '+os.environ.get('GH_ABSENCE','404'),file=sys.stderr);sys.exit(1)\n"
+            "if sys.argv[1:3]==['release','download']:\n"
+            "    import pathlib,shutil\n"
+            "    target=pathlib.Path(sys.argv[sys.argv.index('--dir')+1])/pathlib.Path(os.environ['JAR']).name\n"
+            "    shutil.copyfile(os.environ['JAR'],target)\n"
+            "    if os.environ.get('GH_BAD_DOWNLOAD')=='true':target.write_bytes(b'bad')\n"
+            "    sys.exit(0)\n"
             "sys.exit(2)\n",
             encoding="utf-8",
         )
         fake.chmod(0o755)
+        git = root / "git"
+        git.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os,sys\n"
+            "if sys.argv[1]=='rev-parse':print(os.environ.get('LOCAL_SHA',os.environ['GITHUB_SHA']));sys.exit(0)\n"
+            "if sys.argv[1]=='log':print(os.environ.get('MARKER',''));sys.exit(0)\n"
+            "sys.exit(2)\n")
+        git.chmod(0o755)
         self.env = os.environ.copy()
         self.env.update({
             "PATH": f"{root}{os.pathsep}{self.env.get('PATH', '')}",
@@ -109,6 +130,36 @@ class PublishNewReleaseTest(unittest.TestCase):
                 result, calls = self.run_script(**{key: value})
                 self.assertNotEqual(0, result.returncode)
                 self.assertEqual([], calls)
+
+    def marker_fixture(self):
+        with zipfile.ZipFile(self.jar, "w") as z:
+            z.writestr("plugin.yml", "version: 1.0.7\n")
+        self.env.update(GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
+                        GITHUB_REF_NAME="main", EXPECTED_SOURCE_SHA="", RELEASE_CONFIRMED="",
+                        MARKER="[release-worldeditslimefun-1.0.7]")
+
+    def test_marker_creates_and_verifies_new_release(self):
+        self.marker_fixture()
+        result, calls = self.run_script()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, sum("api --method POST" in c for c in calls))
+        self.assertEqual(1, sum("release create" in c and "--verify-tag" in c for c in calls))
+        self.assertIn("release download v1.0.7", calls[-1])
+
+    def test_marker_refuses_stale_unapproved_or_uncertain_source(self):
+        self.marker_fixture()
+        for changes in ({"MARKER":""}, {"LOCAL_SHA":"b"*40},
+                        {"GH_CURRENT_SHA":"b"*40}, {"GH_TAG_EXISTS":"true"}, {"GH_ABSENCE":"403"}):
+            with self.subTest(changes=changes):
+                if self.log.exists():self.log.unlink()
+                result,calls=self.run_script(**changes)
+                self.assertNotEqual(0,result.returncode)
+                self.assertFalse(any("release create" in c or "api --method POST" in c for c in calls))
+
+    def test_marker_download_mismatch_is_failure(self):
+        self.marker_fixture()
+        result,calls=self.run_script(GH_BAD_DOWNLOAD="true")
+        self.assertNotEqual(0,result.returncode)
 
 
 if __name__ == "__main__":
